@@ -3,7 +3,9 @@ import { Product } from "../models/Product.js";
 
 export async function getProducts(req: Request, res: Response) {
   try {
-    const products = await Product.find().sort({ createdAt: -1 });
+    const includeDrafts = req.query.includeDrafts === "1";
+    const filter = includeDrafts ? {} : { status: { $ne: "draft" } };
+    const products = await Product.find(filter).sort({ createdAt: -1 });
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
     res.setHeader("Pragma", "no-cache");
     res.setHeader("Expires", "0");
@@ -25,7 +27,7 @@ export async function getProduct(req: Request, res: Response) {
     if (!product && id) {
       product = await Product.findOne({ slug: id });
     }
-    if (!product) {
+    if (!product || (product.status === "draft" && req.query.includeDrafts !== "1")) {
       return res.status(404).json({ message: "Product not found" });
     }
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
@@ -38,6 +40,23 @@ export async function getProduct(req: Request, res: Response) {
   }
 }
 
+export const MIN_PRODUCT_IMAGES = 3;
+
+// Trim, drop empties and duplicates, keep order (first image = cover)
+function cleanImages(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const v of input) {
+    const url = typeof v === "string" ? v.trim() : "";
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      out.push(url);
+    }
+  }
+  return out;
+}
+
 export async function createProduct(req: Request, res: Response) {
   try {
     const {
@@ -48,8 +67,10 @@ export async function createProduct(req: Request, res: Response) {
       originalPrice,
       stock,
       image,
+      images,
       category,
       isBestSeller,
+      status,
       sku,
       occasion,
       washCare,
@@ -60,6 +81,14 @@ export async function createProduct(req: Request, res: Response) {
       colors,
       similarPieces
     } = req.body;
+
+    // Accept legacy single `image` by folding it into the gallery
+    const galleryImages = cleanImages(images?.length ? images : image ? [image] : []);
+    if (galleryImages.length < MIN_PRODUCT_IMAGES) {
+      return res.status(400).json({
+        message: `At least ${MIN_PRODUCT_IMAGES} product images are required (received ${galleryImages.length}).`
+      });
+    }
 
     const generatedSlug =
       (slug?.trim()) ||
@@ -76,9 +105,11 @@ export async function createProduct(req: Request, res: Response) {
       price: Number(price),
       originalPrice: originalPrice ? Number(originalPrice) : undefined,
       stock: Number(stock || 0),
-      image,
+      image: galleryImages[0],
+      images: galleryImages,
       category,
       isBestSeller: Boolean(isBestSeller),
+      status: status === "draft" ? "draft" : "active",
       sku,
       occasion,
       washCare,
@@ -106,12 +137,144 @@ export async function updateProduct(req: Request, res: Response) {
     if (data.stock !== undefined) data.stock = Number(data.stock);
     if (data.isBestSeller !== undefined) data.isBestSeller = Boolean(data.isBestSeller);
 
+    // Only enforce the image minimum when images are part of the update,
+    // so quick edits (e.g. stock) on older products still work.
+    if (data.images !== undefined) {
+      const galleryImages = cleanImages(data.images);
+      if (galleryImages.length < MIN_PRODUCT_IMAGES) {
+        return res.status(400).json({
+          message: `At least ${MIN_PRODUCT_IMAGES} product images are required (received ${galleryImages.length}).`
+        });
+      }
+      data.images = galleryImages;
+      data.image = galleryImages[0];
+    }
+
     const product = await Product.findByIdAndUpdate(id, data, { new: true });
     if (!product) return res.status(404).json({ message: "Product not found" });
     return res.json(product);
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: "Failed to update product" });
+  }
+}
+
+// Quick stock change: { delta: -1 } to adjust, or { set: 0 } to set exactly.
+export async function updateStock(req: Request, res: Response) {
+  try {
+    const { id } = req.params;
+    const { delta, set } = req.body ?? {};
+    let product;
+    if (set !== undefined) {
+      const value = Math.max(0, Math.floor(Number(set)));
+      if (!Number.isFinite(value)) return res.status(400).json({ message: "Invalid stock value" });
+      product = await Product.findByIdAndUpdate(id, { $set: { stock: value } }, { new: true });
+    } else if (delta !== undefined) {
+      const d = Math.floor(Number(delta));
+      if (!Number.isFinite(d)) return res.status(400).json({ message: "Invalid delta" });
+      // Atomic and never goes below zero
+      product = await Product.findOneAndUpdate(
+        d < 0 ? { _id: id, stock: { $gte: -d } } : { _id: id },
+        { $inc: { stock: d } },
+        { new: true }
+      );
+      if (!product) {
+        const exists = await Product.exists({ _id: id });
+        if (!exists) return res.status(404).json({ message: "Product not found" });
+        product = await Product.findByIdAndUpdate(id, { $set: { stock: 0 } }, { new: true });
+      }
+    } else {
+      return res.status(400).json({ message: "Provide `set` or `delta`" });
+    }
+    if (!product) return res.status(404).json({ message: "Product not found" });
+    return res.json(product);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Failed to update stock" });
+  }
+}
+
+// Bulk update. Body: { updates: [{ id?|sku?|slug?, stock?, stockDelta?, price?, originalPrice?, status? }] }
+export async function bulkUpdate(req: Request, res: Response) {
+  try {
+    const updates = Array.isArray(req.body?.updates) ? req.body.updates : [];
+    if (updates.length === 0) return res.status(400).json({ message: "No updates provided" });
+    if (updates.length > 1000) return res.status(400).json({ message: "Too many rows (max 1000)" });
+
+    const ops: any[] = [];
+    const notFound: string[] = [];
+    const invalid: string[] = [];
+
+    for (const u of updates) {
+      let filter: any = null;
+      let label = "";
+      if (u.id && /^[0-9a-fA-F]{24}$/.test(String(u.id))) { filter = { _id: u.id }; label = String(u.id); }
+      else if (u.sku && String(u.sku).trim()) { filter = { sku: String(u.sku).trim() }; label = `SKU ${u.sku}`; }
+      else if (u.slug && String(u.slug).trim()) { filter = { slug: String(u.slug).trim() }; label = String(u.slug); }
+      if (!filter) { invalid.push("row without id/sku/slug"); continue; }
+
+      const $set: any = {};
+      const $inc: any = {};
+      const num = (v: any) => (v === "" || v === null || v === undefined ? NaN : Number(v));
+      if (u.stock !== undefined && Number.isFinite(num(u.stock))) $set.stock = Math.max(0, Math.floor(num(u.stock)));
+      if (u.price !== undefined && Number.isFinite(num(u.price)) && num(u.price) >= 0) $set.price = num(u.price);
+      if (u.originalPrice !== undefined && Number.isFinite(num(u.originalPrice))) $set.originalPrice = num(u.originalPrice);
+      if (u.status === "active" || u.status === "draft") $set.status = u.status;
+      if (u.stockDelta !== undefined && Number.isFinite(num(u.stockDelta)) && $set.stock === undefined) {
+        $inc.stock = Math.floor(num(u.stockDelta));
+      }
+      if (!Object.keys($set).length && !Object.keys($inc).length) { invalid.push(label); continue; }
+
+      const update: any = {};
+      if (Object.keys($set).length) update.$set = $set;
+      if (Object.keys($inc).length) update.$inc = $inc;
+      ops.push({ filter, update, label });
+    }
+
+    let updated = 0;
+    for (const op of ops) {
+      const r = await Product.updateOne(op.filter, op.update);
+      if (r.matchedCount === 0) notFound.push(op.label);
+      else updated += 1;
+      // Clamp any negative result from a stockDelta
+      if (op.update.$inc) await Product.updateOne({ ...op.filter, stock: { $lt: 0 } }, { $set: { stock: 0 } });
+    }
+    return res.json({ updated, notFound, invalid });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Bulk update failed" });
+  }
+}
+
+// Copy a product as a draft with 0 stock so the owner only changes what differs.
+export async function duplicateProduct(req: Request, res: Response) {
+  try {
+    const source = await Product.findById(req.params.id);
+    if (!source) return res.status(404).json({ message: "Product not found" });
+    const obj: any = source.toObject();
+    delete obj._id;
+    delete obj.id;
+    delete obj.createdAt;
+    delete obj.updatedAt;
+    delete obj.__v;
+
+    const baseSlug = `${source.slug}-copy`;
+    let slug = baseSlug;
+    for (let n = 2; await Product.exists({ slug }); n++) slug = `${baseSlug}-${n}`;
+
+    const copy = await Product.create({
+      ...obj,
+      name: `${source.name} (Copy)`,
+      slug,
+      sku: "",
+      stock: 0,
+      status: "draft",
+      isBestSeller: false
+    });
+    return res.status(201).json(copy);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Failed to duplicate product" });
   }
 }
 

@@ -74,7 +74,7 @@ export async function createOrder(req: Request, res: Response) {
         const quantity = Math.max(1, Number(item.quantity) || 1);
         const dbProduct = await Product.findById(item.productId);
 
-        if (!dbProduct) {
+        if (!dbProduct || dbProduct.status === "draft") {
           return res.status(400).json({
             message: `Product "${item.name || item.productId}" is no longer available.`
           });

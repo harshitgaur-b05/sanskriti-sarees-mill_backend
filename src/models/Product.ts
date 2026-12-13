@@ -8,8 +8,13 @@ const productSchema = new mongoose.Schema(
     price: { type: Number, required: true },
     originalPrice: { type: Number },
     stock: { type: Number, default: 0 },
+    // Cover image (always equals images[0]); kept for cart/orders/listing compatibility
     image: { type: String },
+    // Gallery: minimum 3 images enforced in the controller
+    images: { type: [String], default: [] },
     category: { type: String, required: true },
+    // "draft" products are hidden from the storefront and cannot be ordered
+    status: { type: String, enum: ["active", "draft"], default: "active" },
     isBestSeller: { type: Boolean, default: false },
     // Array of hex color strings e.g. ["#C0392B", "#2C3E50"]
     colors: { type: [String], default: [] },
