@@ -43,15 +43,15 @@ export async function getProduct(req: Request, res: Response) {
 export const MIN_PRODUCT_IMAGES = 3;
 
 // Trim, drop empties and duplicates, keep order (first image = cover)
-function cleanImages(input: unknown): string[] {
+function cleanList(input: unknown): string[] {
   if (!Array.isArray(input)) return [];
   const seen = new Set<string>();
   const out: string[] = [];
   for (const v of input) {
-    const url = typeof v === "string" ? v.trim() : "";
-    if (url && !seen.has(url)) {
-      seen.add(url);
-      out.push(url);
+    const text = typeof v === "string" ? v.trim() : "";
+    if (text && !seen.has(text)) {
+      seen.add(text);
+      out.push(text);
     }
   }
   return out;
@@ -73,6 +73,8 @@ export async function createProduct(req: Request, res: Response) {
       status,
       sku,
       occasion,
+      productType,
+      weddingEvents,
       washCare,
       sareeDimension,
       blouseType,
@@ -83,7 +85,7 @@ export async function createProduct(req: Request, res: Response) {
     } = req.body;
 
     // Accept legacy single `image` by folding it into the gallery
-    const galleryImages = cleanImages(images?.length ? images : image ? [image] : []);
+    const galleryImages = cleanList(images?.length ? images : image ? [image] : []);
     if (galleryImages.length < MIN_PRODUCT_IMAGES) {
       return res.status(400).json({
         message: `At least ${MIN_PRODUCT_IMAGES} product images are required (received ${galleryImages.length}).`
@@ -112,6 +114,8 @@ export async function createProduct(req: Request, res: Response) {
       status: status === "draft" ? "draft" : "active",
       sku,
       occasion,
+      productType,
+      weddingEvents: cleanList(weddingEvents),
       washCare,
       sareeDimension,
       blouseType,
@@ -137,10 +141,12 @@ export async function updateProduct(req: Request, res: Response) {
     if (data.stock !== undefined) data.stock = Number(data.stock);
     if (data.isBestSeller !== undefined) data.isBestSeller = Boolean(data.isBestSeller);
 
+    if (data.weddingEvents !== undefined) data.weddingEvents = cleanList(data.weddingEvents);
+
     // Only enforce the image minimum when images are part of the update,
     // so quick edits (e.g. stock) on older products still work.
     if (data.images !== undefined) {
-      const galleryImages = cleanImages(data.images);
+      const galleryImages = cleanList(data.images);
       if (galleryImages.length < MIN_PRODUCT_IMAGES) {
         return res.status(400).json({
           message: `At least ${MIN_PRODUCT_IMAGES} product images are required (received ${galleryImages.length}).`

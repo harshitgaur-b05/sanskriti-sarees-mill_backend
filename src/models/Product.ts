@@ -23,6 +23,10 @@ const productSchema = new mongoose.Schema(
     // New Fields for V1 specs
     sku: { type: String, default: "" },
     occasion: { type: String, default: "" },
+    // "Saree", "Lehenga"...; empty on older products, which are all sarees
+    productType: { type: String, default: "" },
+    // Optional: homepage wedding cards this product belongs to
+    weddingEvents: { type: [String], default: [] },
     washCare: { type: String, default: "" },
     sareeDimension: { type: String, default: "" },
     blouseType: { type: String, default: "" },
