@@ -1,5 +1,14 @@
 import { Request, Response } from "express";
-import { uploadToCloudinary } from "../lib/cloudinary.js";
+import cloudinary, { uploadToCloudinary } from "../lib/cloudinary.js";
+
+/** Lets the admin panel send large files (videos) straight to Cloudinary, past the server's body limit. */
+export function createUploadSignature(_req: Request, res: Response) {
+  const { cloud_name, api_key, api_secret } = cloudinary.config();
+  const folder = "sanskriti_home";
+  const timestamp = Math.round(Date.now() / 1000);
+  const signature = cloudinary.utils.api_sign_request({ folder, timestamp }, api_secret!);
+  return res.json({ cloudName: cloud_name, apiKey: api_key, folder, timestamp, signature });
+}
 
 export async function handleImageUpload(req: Request, res: Response) {
   try {
