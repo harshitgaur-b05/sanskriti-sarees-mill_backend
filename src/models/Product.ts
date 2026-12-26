@@ -27,10 +27,16 @@ const productSchema = new mongoose.Schema(
     productType: { type: String, default: "" },
     // Optional: homepage wedding cards this product belongs to
     weddingEvents: { type: [String], default: [] },
+    // Listed under "Shop for Gifting"
+    isGift: { type: Boolean, default: false },
     washCare: { type: String, default: "" },
     sareeDimension: { type: String, default: "" },
     blouseType: { type: String, default: "" },
     blouseDimension: { type: String, default: "" },
+    // Suits
+    kurtaDimension: { type: String, default: "" },
+    salwarDimension: { type: String, default: "" },
+    dupattaDimension: { type: String, default: "" },
     craft: { type: String, default: "" },
   },
   {
