@@ -80,6 +80,12 @@ export async function createOrder(req: Request, res: Response) {
           });
         }
 
+        if (dbProduct.quoteOnly) {
+          return res.status(400).json({
+            message: `"${dbProduct.name}" is sold on quote only. Please remove it from your bag and call us.`
+          });
+        }
+
         if (dbProduct.stock < quantity) {
           return res.status(400).json({
             message: `Insufficient stock for "${dbProduct.name}". Available: ${dbProduct.stock}, requested: ${quantity}.`

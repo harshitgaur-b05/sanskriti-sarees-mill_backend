@@ -65,6 +65,7 @@ export async function createProduct(req: Request, res: Response) {
       description,
       price,
       originalPrice,
+      quoteOnly,
       stock,
       image,
       images,
@@ -110,6 +111,7 @@ export async function createProduct(req: Request, res: Response) {
       description,
       price: Number(price),
       originalPrice: originalPrice ? Number(originalPrice) : undefined,
+      quoteOnly: Boolean(quoteOnly),
       stock: Number(stock || 0),
       image: galleryImages[0],
       images: galleryImages,
@@ -146,6 +148,7 @@ export async function updateProduct(req: Request, res: Response) {
     const data = { ...req.body };
     if (data.price !== undefined) data.price = Number(data.price);
     if (data.originalPrice !== undefined && data.originalPrice !== "") data.originalPrice = Number(data.originalPrice);
+    if (data.quoteOnly !== undefined) data.quoteOnly = Boolean(data.quoteOnly);
     if (data.stock !== undefined) data.stock = Number(data.stock);
     if (data.isBestSeller !== undefined) data.isBestSeller = Boolean(data.isBestSeller);
 

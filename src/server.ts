@@ -10,6 +10,7 @@ import productRoutes from "./routes/product.routes.js";
 import adminExtraRoutes from "./routes/adminExtra.routes.js";
 import orderRoutes from "./routes/order.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
+import quoteRoutes from "./routes/quote.routes.js";
 import { createOrder, verifyPayment } from "./controllers/order.controller.js";
 
 dotenv.config();
@@ -80,6 +81,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/admin", adminExtraRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/quotes", quoteRoutes);
 app.use("/api", uploadRoutes);
 
 const PORT = process.env.PORT || 5000;

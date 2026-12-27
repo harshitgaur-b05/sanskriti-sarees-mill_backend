@@ -7,6 +7,8 @@ const productSchema = new mongoose.Schema(
     description: { type: String, required: true },
     price: { type: Number, required: true },
     originalPrice: { type: Number },
+    // Customers call for a quote; the piece cannot be paid for online. price 0 = not shown
+    quoteOnly: { type: Boolean, default: false },
     stock: { type: Number, default: 0 },
     // Cover image (always equals images[0]); kept for cart/orders/listing compatibility
     image: { type: String },
