@@ -389,3 +389,15 @@ export async function updateOrderStatus(req: Request, res: Response) {
     return res.status(500).json({ message: "Failed to update order status" });
   }
 }
+
+// DELETE /api/orders/:id  (permanent; does not restore stock or touch Razorpay)
+export async function deleteOrder(req: Request, res: Response) {
+  try {
+    const order = await Order.findByIdAndDelete(req.params.id);
+    if (!order) return res.status(404).json({ message: "Order not found" });
+    return res.json({ message: "Order deleted" });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Failed to delete order" });
+  }
+}

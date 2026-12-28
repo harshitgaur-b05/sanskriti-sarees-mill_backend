@@ -6,6 +6,7 @@ import {
   getOrders,
   getOrder,
   updateOrderStatus,
+  deleteOrder,
 } from "../controllers/order.controller.js";
 import { auth } from "../middleware/auth.js";
 
@@ -21,5 +22,6 @@ router.post("/webhook", handleWebhook);
 router.get("/", auth, getOrders);
 router.get("/:id", auth, getOrder);
 router.put("/:id/status", auth, updateOrderStatus);
+router.delete("/:id", auth, deleteOrder);
 
 export default router;
