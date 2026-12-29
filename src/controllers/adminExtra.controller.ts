@@ -1,39 +1,5 @@
 import { Request, Response } from "express";
-import { Blog } from "../models/Blog.js";
 import { HeroConfig } from "../models/HeroConfig.js";
-
-// BLOG CONTROLLERS
-export async function getBlogs(req: Request, res: Response) {
-  try {
-    const blogs = await Blog.find().sort({ createdAt: -1 });
-    return res.json(blogs);
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({ message: "Failed to fetch blogs" });
-  }
-}
-
-export async function createBlog(req: Request, res: Response) {
-  try {
-    const { title, content, image } = req.body;
-    const blog = await Blog.create({ title, content, image });
-    return res.status(201).json(blog);
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({ message: "Failed to create blog" });
-  }
-}
-
-export async function deleteBlog(req: Request, res: Response) {
-  try {
-    const { id } = req.params;
-    await Blog.findByIdAndDelete(id);
-    return res.json({ message: "Blog deleted successfully" });
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({ message: "Failed to delete blog" });
-  }
-}
 
 // HERO CONFIG CONTROLLERS
 export async function getHeroConfig(req: Request, res: Response) {

@@ -4,7 +4,7 @@ import { auth } from "../middleware/auth.js";
 
 const router = Router();
 
-router.post("/upload", handleImageUpload);
+router.post("/upload", auth, handleImageUpload);
 router.post("/upload/signature", auth, createUploadSignature);
 
 export default router;

@@ -8,42 +8,17 @@ export interface AuthRequest extends Request {
   };
 }
 
-export function auth(
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) {
-  // ── Allow requests carrying a valid admin API key ────────────────────────
-  const adminKey = process.env.ADMIN_API_KEY;
-  if (adminKey && req.headers["x-admin-key"] === adminKey) {
-    req.user = { id: "admin", role: "admin" };
-    return next();
-  }
-
-  // ── Standard JWT bearer token ────────────────────────────────────────────
+/** Lets through only a signed-in admin: a valid bearer token whose role is ADMIN. */
+export function auth(req: AuthRequest, res: Response, next: NextFunction) {
   const token = req.headers.authorization?.split(" ")[1];
-
-  if (!token) {
-    return res.status(401).json({
-      message: "Authentication required"
-    });
-  }
+  if (!token) return res.status(401).json({ message: "Authentication required" });
 
   try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET!
-    ) as {
-      id: string;
-      role: string;
-    };
-
+    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { id: string; role: string };
+    if (decoded.role !== "ADMIN") return res.status(401).json({ message: "Admin access required" });
     req.user = decoded;
-
     next();
   } catch {
-    return res.status(401).json({
-      message: "Invalid or expired token"
-    });
+    return res.status(401).json({ message: "Invalid or expired token" });
   }
 }

@@ -39,6 +39,13 @@ export async function login(req: Request, res: Response) {
   try {
     const { email, password } = req.body;
 
+    // The shop owner's login, set in the server's environment
+    const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
+    if (ADMIN_EMAIL && ADMIN_PASSWORD && (email === ADMIN_EMAIL || email === "admin") && password === ADMIN_PASSWORD) {
+      const token = jwt.sign({ id: "admin", role: "ADMIN" }, process.env.JWT_SECRET!, { expiresIn: "7d" });
+      return res.json({ token });
+    }
+
     const user = await User.findOne({ email });
     if (!user) {
       return res.status(401).json({ message: "Invalid email or password" });

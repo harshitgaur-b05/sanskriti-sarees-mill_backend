@@ -11,6 +11,9 @@ import adminExtraRoutes from "./routes/adminExtra.routes.js";
 import orderRoutes from "./routes/order.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
 import quoteRoutes from "./routes/quote.routes.js";
+import { adminBlogRoutes, publicBlogRoutes } from "./routes/blog.routes.js";
+import mediaRoutes from "./routes/media.routes.js";
+import { adminEventRoutes, publicEventRoutes } from "./routes/event.routes.js";
 import { createOrder, verifyPayment } from "./controllers/order.controller.js";
 
 dotenv.config();
@@ -79,6 +82,11 @@ app.post("/api/verify-payment", verifyPayment);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/products", productRoutes);
+app.use("/api/blogs", publicBlogRoutes);
+app.use("/api/events", publicEventRoutes);
+app.use("/api/admin/events", adminEventRoutes);
+app.use("/api/admin/blogs", adminBlogRoutes);
+app.use("/api/admin", mediaRoutes);
 app.use("/api/admin", adminExtraRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/quotes", quoteRoutes);

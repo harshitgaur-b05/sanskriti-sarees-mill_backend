@@ -1,4 +1,5 @@
-import { Router } from "express";
+import { Router, RequestHandler } from "express";
+import { auth } from "../middleware/auth.js";
 
 import {
   getProducts,
@@ -14,15 +15,18 @@ import {
 
 const router = Router();
 
-router.get("/", getProducts);
-router.post("/seed", seedProducts);
-router.post("/bulk-update", bulkUpdate);
-router.get("/:id", getProduct);
+// Drafts are for the admin panel only
+const draftsNeedAuth: RequestHandler = (req, res, next) => (req.query.includeDrafts ? void auth(req, res, next) : next());
 
-router.post("/", createProduct);
-router.put("/:id", updateProduct);
-router.patch("/:id/stock", updateStock);
-router.post("/:id/duplicate", duplicateProduct);
-router.delete("/:id", deleteProduct);
+router.get("/", draftsNeedAuth, getProducts);
+router.post("/seed", auth, seedProducts);
+router.post("/bulk-update", auth, bulkUpdate);
+router.get("/:id", draftsNeedAuth, getProduct);
+
+router.post("/", auth, createProduct);
+router.put("/:id", auth, updateProduct);
+router.patch("/:id/stock", auth, updateStock);
+router.post("/:id/duplicate", auth, duplicateProduct);
+router.delete("/:id", auth, deleteProduct);
 
 export default router;
